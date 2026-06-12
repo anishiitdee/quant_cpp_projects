@@ -166,6 +166,38 @@ TEST(book_full_cross_removes_resting_id) {
     CHECK_FALSE(b.has_ask());
 }
 
+TEST(book_best_recovery_across_large_gap) {
+    // Two levels 59990 ticks apart. When the far best clears, the touch must hop
+    // to the next level in O(1) via the bitmap, not by scanning empty levels.
+    LimitOrderBook b(1 << 16);
+    b.add_limit(1, Side::Buy, 10, 5);
+    b.add_limit(2, Side::Buy, 60000, 5);
+    CHECK_EQ(b.best_bid(), 60000);
+    b.cancel(2);
+    CHECK_EQ(b.best_bid(), 10);   // dropped straight to 10
+    b.cancel(1);
+    CHECK_FALSE(b.has_bid());
+
+    b.add_limit(3, Side::Sell, 65000, 5);
+    b.add_limit(4, Side::Sell, 100, 5);
+    CHECK_EQ(b.best_ask(), 100);
+    b.cancel(4);
+    CHECK_EQ(b.best_ask(), 65000);  // jumped up to 65000
+    b.cancel(3);
+    CHECK_FALSE(b.has_ask());
+}
+
+TEST(book_best_recovery_via_matching_sweep) {
+    // Sweeping through sparse ask levels must also recover the touch correctly.
+    LimitOrderBook b(1 << 16);
+    b.add_limit(1, Side::Sell, 100, 10);
+    b.add_limit(2, Side::Sell, 50000, 10);  // far away
+    Fills f;
+    b.submit(9, Side::Buy, 60000, 15, f);    // eats all of 100, 5 of 50000
+    CHECK_EQ(b.best_ask(), 50000);
+    CHECK_EQ(b.qty_at(Side::Sell, 50000), (Qty)5);
+}
+
 TEST(book_top_of_book_batching) {
     // flush_top_of_book emits only when L1 actually changed.
     LimitOrderBook b(1000);

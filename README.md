@@ -30,7 +30,7 @@ the demos and tests run anywhere; the OS-tuning scripts ship in System 1.
 ## Quick start
 
 ```bash
-make test     # build & run all three test suites (81 tests, 0 deps)
+make test     # build & run all three test suites (88 tests, 0 deps)
 make run      # run all three demos
 make clean
 ```
@@ -46,7 +46,7 @@ cmake -B build && cmake --build build && ctest --test-dir build
 | System | Tests | What it demonstrates |
 |--------|-------|----------------------|
 | [1. Market-Data Handler](01_market_data_handler/) | 24 | kernel/NIC tuning, zero-copy + lock-free SPSC, binary parse + seq-gaps, rdtsc p50/p99/p999 |
-| [2. Matching Engine](02_matching_engine/) | 37 | direct-indexed LOB, O(1) cancel, microprice / toxic-flow / inventory-skew MM, queue-aware backtester (Sharpe, drawdown) |
+| [2. Matching Engine](02_matching_engine/) | 44 | direct-indexed LOB, O(1) cancel, microprice / toxic-flow / inventory-skew MM, queue-aware backtester (Sharpe, drawdown) |
 | [3. Order Gateway](03_order_gateway/) | 20 | zero-copy serialization, deterministic O(1) risk, cache-aligned counters, rdtsc tick-to-trade histograms |
 
 ## What each system covers
@@ -60,7 +60,8 @@ zero-copy packets with p50/p99/p999 reporting.
 
 **2 — Matching Engine + Market Maker + Backtester.** A direct-indexing limit
 order book (array indexed by price tick, intrusive FIFO lists, flat hash map for
-O(1) cancel). A market maker using microprice, an adverse-selection/toxic-flow
+O(1) cancel, and a 3-level hierarchical bitmap for O(1) best-price recovery). A
+market maker using microprice, an adverse-selection/toxic-flow
 guard, and inventory skew. A backtester that models queue position, decision
 latency, and missed cancels, reporting Sharpe and max drawdown. Demo: the guard
 turns an −88k blow-up into a +19k profit.
@@ -82,10 +83,10 @@ scheduler-induced tail spikes on a tuned Linux box.
 ## Testing
 A tiny dependency-free test framework (`tests/test_framework.hpp`, shared by all
 three) self-registers `TEST(...)` cases into one binary per system. Run `make
-test` at the top level for all 81, or per-system. The tests cover concurrency
+test` at the top level for all 88, or per-system. The tests cover concurrency
 (threaded SPSC integrity, the zero-copy slot-reuse race), matching-engine
 correctness (FIFO, O(1) cancel, multi-level sweeps), strategy signals, backtest
 mechanics (queue position, missed cancels), risk rules, and counter monotonicity.
 ```
-make test  →  24 + 37 + 20 = 81 tests, 0 failures
+make test  →  24 + 44 + 20 = 88 tests, 0 failures
 ```

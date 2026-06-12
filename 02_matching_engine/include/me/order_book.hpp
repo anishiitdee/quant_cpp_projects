@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "me/id_map.hpp"
+#include "me/price_bitmap.hpp"
 #include "me/types.hpp"
 
 namespace me {
@@ -39,6 +40,8 @@ public:
         : max_ticks_(max_ticks),
           bid_levels_((std::size_t)max_ticks),
           ask_levels_((std::size_t)max_ticks),
+          bid_bm_((uint32_t)max_ticks),
+          ask_bm_((uint32_t)max_ticks),
           id_map_(1 << 14) {
         best_bid_ = -1;
         best_ask_ = max_ticks_;
@@ -52,8 +55,10 @@ public:
         link_tail(level(side, px), h);
         id_map_.put(id, h);
         if (side == Side::Buy) {
+            bid_bm_.set((uint32_t)px);            // mark the level occupied
             if (px > best_bid_) best_bid_ = px;
         } else {
+            ask_bm_.set((uint32_t)px);
             if (px < best_ask_) best_ask_ = px;
         }
         return true;
@@ -90,11 +95,14 @@ public:
         unlink(L, h);
         id_map_.erase(id);
         free_node(h);
-        if (L.count == 0) {
-            if (side == Side::Buy && px == best_bid_)
-                best_bid_ = next_bid_below(px);
-            else if (side == Side::Sell && px == best_ask_)
-                best_ask_ = next_ask_above(px);
+        if (L.count == 0) {  // level emptied -> clear its bit, refresh the touch
+            if (side == Side::Buy) {
+                bid_bm_.clear((uint32_t)px);
+                if (px == best_bid_) best_bid_ = bid_bm_.highest_set();
+            } else {
+                ask_bm_.clear((uint32_t)px);
+                if (px == best_ask_) best_ask_ = ask_lowest();
+            }
         }
         return true;
     }
@@ -243,29 +251,29 @@ private:
                 free_node(hh);
             }
         }
-        if (L.count == 0) {
-            if (advance_up)
-                best_ask_ = next_ask_above(px);
-            else
-                best_bid_ = next_bid_below(px);
+        if (L.count == 0) {  // best level consumed -> O(1) hop to the next touch
+            if (advance_up) {
+                ask_bm_.clear((uint32_t)px);
+                best_ask_ = ask_lowest();
+            } else {
+                bid_bm_.clear((uint32_t)px);
+                best_bid_ = bid_bm_.highest_set();
+            }
         }
         return remaining;
     }
 
-    Price next_bid_below(Price from) const {
-        for (Price p = from - 1; p >= 0; --p)
-            if (bid_levels_[(std::size_t)p].count > 0) return p;
-        return -1;
-    }
-    Price next_ask_above(Price from) const {
-        for (Price p = from + 1; p < max_ticks_; ++p)
-            if (ask_levels_[(std::size_t)p].count > 0) return p;
-        return max_ticks_;
+    // Lowest occupied ask, or the max_ticks_ sentinel when there is no ask.
+    Price ask_lowest() const {
+        const int32_t l = ask_bm_.lowest_set();
+        return l < 0 ? max_ticks_ : (Price)l;
     }
 
     Price max_ticks_;
     std::vector<Level> bid_levels_;
     std::vector<Level> ask_levels_;
+    PriceBitmap bid_bm_;
+    PriceBitmap ask_bm_;
     std::vector<Node> pool_;
     IdMap id_map_;
     uint32_t free_head_ = kNull;

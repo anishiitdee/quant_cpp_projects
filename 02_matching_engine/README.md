@@ -9,7 +9,7 @@ Header-only; no dependencies. Builds on macOS and Linux.
 ## Build / test / run
 
 ```bash
-make test     # 37 unit tests
+make test     # 44 unit tests
 make run      # order-book + market-making + backtest demo
 # CMake: cmake -B build && cmake --build build && ctest --test-dir build
 ```
@@ -36,6 +36,13 @@ cost of not being able to cancel instantly.
   locates any order instantly so cancel unlinks in O(1) — the operation that
   dominates, since ~90% of orders are cancelled. `reduce()` shrinks in place and
   keeps queue priority.
+- **O(1) best-price recovery via a hierarchical bitmap** (`price_bitmap.hpp`).
+  When the touch level clears, finding the next best price is *not* a scan over
+  empty ticks. A 3-level "bitmap of bitmaps" (L0 bit/tick → L1 bit/word → L2
+  root) recovers the highest bid / lowest ask in 3 `clz`/`ctz` instructions,
+  independent of how far apart the levels are — see
+  `test_order_book.cpp::book_best_recovery_across_large_gap` (levels 59,990 ticks
+  apart).
 - **Pooled nodes + free list** → zero per-order heap allocation.
 - **Price-level batching.** `flush_top_of_book()` emits one L1 update per batch,
   and only when the top actually changed.
